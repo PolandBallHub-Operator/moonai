@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MOON | AI Assistant</title>
+	<link rel="manifest" href="manifest.json">
+<script>
+if ('serviceWorker' in navigator) {
+	window.addEventListener('load', () => {
+	navigator.serviceWorker.register('sw.js').then(registration => {
+	console.log('ServiceWorker registration successful with scope: ', registration.scope);
+	}, err => {
+	console.log('ServiceWorker registration failed: ', err);
+	}).catch(err => {
+	console.log(err)
+	});
+	});
+}
+</script>
+    
+    
+    
+
+    <!-- Google Fonts & Material Symbols -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+
+    <style>
+        :root {
+            --ai-grad-primary: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #3b82f6 100%);
+            --ai-grad-active: linear-gradient(135deg, #f43f5e 0%, #8b5cf6 50%, #0ea5e9 100%);
+            --glass-bg: rgba(255, 255, 255, 0.4);
+            --glass-border: rgba(255, 255, 255, 0.5);
+            --glass-blur: 25px;
+            --text-main: #1d1d1f;
+            --text-sub: #48484a;
+            --bg-base: #f5f5f7;
+            --m3-easing: cubic-bezier(0.32, 0.72, 0, 1);
+            --transition-smooth: 0.5s var(--m3-easing);
+        }
+
+        .dark-mode {
+            --glass-bg: rgba(28, 28, 30, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --text-main: #f5f5f7;
+            --text-sub: #a1a1a6;
+            --bg-base: #000000;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Plus Jakarta Sans', 'Noto Sans JP', sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            transition: background-color var(--transition-smooth);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            touch-action: none;
+        }
+
+        /* --- Backgrounds --- */
+        #wallpaper-bg {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-size: cover; background-position: center;
+            z-index: -2; opacity: 0; transition: opacity 1s ease;
+        }
+
+        .liquid-bg {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1; overflow: hidden; filter: blur(80px); opacity: 0.8;
+            pointer-events: none; transition: opacity 1s ease;
+        }
+        .liquid-blob {
+            position: absolute;
+            background: var(--ai-grad-primary);
+            border-radius: 50%;
+            width: 600px; height: 600px;
+            mix-blend-mode: multiply;
+            animation: blobFlow 20s infinite alternate ease-in-out;
+            will-change: transform;
+        }
+        .dark-mode .liquid-blob { mix-blend-mode: screen; opacity: 0.5; }
+
+        @keyframes blobFlow {
+            0% { transform: translate(-10%, -10%) scale(1); border-radius: 60% 40% 30% 70%/60% 30% 70% 40%; }
+            50% { transform: translate(20%, 10%) scale(1.1); border-radius: 30% 60% 70% 40%/50% 60% 30% 60%; }
+            100% { transform: translate(-5%, 20%) scale(0.9); border-radius: 60% 40% 30% 70%/60% 30% 70% 40%; }
+        }
+
+        /* --- Edge Glow (Siri-like Animation) --- */
+        .edge-glow {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none; z-index: 50;
+            box-shadow: inset 0 0 0px 0px rgba(99, 102, 241, 0);
+            transition: all 0.5s ease;
+        }
+        .edge-glow.active {
+            animation: siriGlow 2.5s infinite alternate ease-in-out;
+        }
+        @keyframes siriGlow {
+            0% { box-shadow: inset 0 0 20px 2px rgba(99, 102, 241, 0.6), inset 0 0 40px 10px rgba(168, 85, 247, 0.4); border: 4px solid rgba(255,255,255,0.1); }
+            100% { box-shadow: inset 0 0 30px 5px rgba(244, 63, 94, 0.7), inset 0 0 60px 15px rgba(14, 165, 233, 0.5); border: 4px solid rgba(255,255,255,0.3); }
+        }
+
+        /* --- Layout --- */
+        #app-viewport {
+            height: 100vh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            perspective: 1200px;
+            scroll-behavior: smooth;
+            display: flex; flex-direction: column;
+        }
+
+        .view { display: none; padding: 40px 24px; max-width: 800px; margin: 0 auto; width: 100%; box-sizing: border-box; min-height: 100%; }
+        .view.active { display: flex; flex-direction: column; animation: viewIn 0.5s var(--m3-easing); }
+        @keyframes viewIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- 3D Tilt Effect & Card --- */
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+            -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+            border: 1px solid var(--glass-border);
+            border-radius: 32px;
+            padding: 32px;
+            margin-bottom: 24px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+            transform-style: preserve-3d;
+            transition: transform 0.1s ease-out, box-shadow 0.3s ease;
+            will-change: transform;
+            color: var(--text-main);
+        }
+        .tilt-card:hover {
+            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+        }
+
+        h2 { font-size: 24px; margin-top: 0; font-weight: 700; pointer-events: none; }
+        p { line-height: 1.6; }
+
+        @keyframes squishy {
+            0% { transform: scale(1, 1); }
+            30% { transform: scale(1.05, 0.95); }
+            50% { transform: scale(0.95, 1.05); }
+            70% { transform: scale(1.02, 0.98); }
+            100% { transform: scale(1, 1); }
+        }
+        .squish-active { animation: squishy 0.5s var(--m3-easing); }
+
+        /* --- Buttons --- */
+        .ai-btn {
+            border: none; outline: none;
+            padding: 14px 28px; border-radius: 16px;
+            font-weight: 600; font-size: 16px;
+            color: white; cursor: pointer;
+            background: var(--ai-grad-primary);
+            background-size: 200% 200%;
+            transition: all 0.5s var(--m3-easing);
+            box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .ai-btn:hover { transform: translateY(-2px) scale(1.02); }
+        .ai-btn:active { background: var(--ai-grad-active); transform: scale(0.92); }
+        
+        .icon-btn {
+            background: rgba(255,255,255,0.2); border: 1px solid var(--glass-border);
+            color: var(--text-main); width: 44px; height: 44px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.3s ease;
+        }
+        .icon-btn:hover { background: rgba(255,255,255,0.4); transform: scale(1.1); }
+        .icon-btn:active { transform: scale(0.9); }
+
+        /* --- Inputs --- */
+        .glass-input-wrapper { margin-bottom: 20px; width: 100%; }
+        .glass-input {
+            width: 100%; padding: 16px 20px;
+            border-radius: 18px; border: 1px solid var(--glass-border);
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+            color: var(--text-main); font-size: 16px;
+            box-sizing: border-box; transition: all 0.3s var(--m3-easing);
+            font-family: inherit;
+        }
+        .dark-mode .glass-input { background: rgba(0,0,0,0.2); }
+        .glass-input:focus {
+            outline: none; border-color: #a855f7;
+            background: rgba(255, 255, 255, 0.4);
+            box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.1);
+        }
+        textarea.glass-input { resize: vertical; min-height: 100px; }
+
+        /* --- Toggles --- */
+        .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; }
+        .switch { position: relative; display: inline-block; width: 54px; height: 30px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(100,100,100,0.3); backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border); transition: .4s var(--m3-easing);
+            border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 22px; width: 22px; left: 4px; bottom: 3px;
+            background: white; transition: .4s var(--m3-easing);
+            border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+        input:checked + .slider { background: var(--ai-grad-primary); border-color: transparent; }
+        input:checked + .slider:before { transform: translateX(24px); }
+
+        /* --- MOON Main UI --- */
+        #view-main {
+            justify-content: space-between; padding-top: 60px; padding-bottom: 120px;
+        }
+
+        /* Top Response Card */
+        .response-container {
+            width: 100%; display: flex; flex-direction: column; align-items: center;
+            z-index: 10;
+        }
+        .response-card {
+            width: 100%; max-height: 60vh; overflow-y: auto;
+            transform: translateY(-120%); opacity: 0;
+            transition: transform 0.6s var(--m3-easing), opacity 0.6s ease;
+            position: absolute; top: 40px; margin: 0;
+        }
+        .response-card.show {
+            transform: translateY(0); opacity: 1; position: relative; top: 0;
+        }
+        .response-content {
+            font-size: 16px; line-height: 1.8; white-space: pre-wrap;
+        }
+
+        /* Bottom Prompt Bar */
+        .bottom-ui {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: calc(100% - 32px); max-width: 800px; z-index: 100;
+            display: flex; flex-direction: column; gap: 12px;
+        }
+        
+        .suggestions {
+            display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px;
+            -webkit-overflow-scrolling: touch; scrollbar-width: none;
+        }
+        .suggestions::-webkit-scrollbar { display: none; }
+        .suggest-chip {
+            background: var(--glass-bg); border: 1px solid var(--glass-border);
+            backdrop-filter: blur(10px); color: var(--text-sub);
+            padding: 8px 16px; border-radius: 20px; font-size: 14px; font-weight: 500;
+            white-space: nowrap; cursor: pointer; transition: all 0.3s ease;
+        }
+        .suggest-chip:hover { background: var(--ai-grad-primary); color: white; border-color: transparent; }
+
+        .prompt-bar {
+            background: var(--glass-bg); backdrop-filter: blur(30px) saturate(200%);
+            border: 1px solid var(--glass-border); border-radius: 32px;
+            padding: 8px; display: flex; align-items: center; gap: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1); transition: all 0.3s ease;
+        }
+        .prompt-bar:focus-within {
+            box-shadow: 0 15px 40px rgba(168, 85, 247, 0.2);
+            border-color: rgba(168, 85, 247, 0.5);
+        }
+        .prompt-input {
+            flex: 1; border: none; background: transparent; color: var(--text-main);
+            font-size: 16px; padding: 10px; font-family: inherit; outline: none;
+        }
+        .prompt-input::placeholder { color: var(--text-sub); opacity: 0.7; }
+        
+        .image-preview-container {
+            position: relative; display: none; margin-left: 8px;
+        }
+        .image-preview-container img {
+            width: 40px; height: 40px; border-radius: 8px; object-fit: cover;
+        }
+        .btn-remove-img {
+            position: absolute; top: -5px; right: -5px; background: red; color: white;
+            border: none; border-radius: 50%; width: 16px; height: 16px; font-size: 10px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+
+        /* --- Timer UI --- */
+        .timer-display {
+            font-size: 48px; font-weight: 700; text-align: center; margin: 20px 0;
+            background: var(--ai-grad-primary); -webkit-background-clip: text; -webkit-fill-color: transparent;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* --- Setup Wizard --- */
+        .setup-step { display: none; animation: viewIn 0.5s var(--m3-easing); text-align: center; }
+        .setup-step.active { display: block; }
+        .setup-step .material-symbols-outlined {
+            font-size: 64px; margin-bottom: 16px;
+            background: var(--ai-grad-primary); -webkit-background-clip: text; -webkit-fill-color: transparent;
+        }
+
+        /* Utility */
+        .header-controls {
+            position: fixed; top: 16px; right: 24px; z-index: 100;
+            display: flex; gap: 12px;
+        }
+        
+    </style>
+</head>
+<body class="dark-mode">
+
+    <!-- Backgrounds -->
+    <div id="wallpaper-bg"></div>
+    <div class="liquid-bg" id="liquid-bg">
+        <div class="liquid-blob" id="blob-1" style="left: -10%; top: -10%;"></div>
+        <div class="liquid-blob" id="blob-2" style="right: -10%; bottom: -10%; background: var(--ai-grad-active); animation-delay: -5s;"></div>
+    </div>
+    
+    <!-- Edge Animation for Action -->
+    <div class="edge-glow" id="edge-glow"></div>
+
+    <!-- Header Controls (Theme toggle etc) -->
+    <div class="header-controls" id="header-controls" style="display:none;">
+        <button class="icon-btn" id="theme-btn" title="テーマ切替">
+            <span class="material-symbols-outlined">light_mode</span>
+        </button>
+        <button class="icon-btn" id="nav-settings-btn" title="設定">
+            <span class="material-symbols-outlined">settings</span>
+        </button>
+    </div>
+
+    <div id="app-viewport">
+        
+        <!-- ================= SETUP VIEW ================= -->
+        <section id="view-setup" class="view">
+            <div class="glass-card tilt-card" style="margin: auto; max-width: 500px; width: 100%;">
+                
+                <!-- Step 1: Welcome -->
+                <div id="setup-step-1" class="setup-step active">
+                    <span class="material-symbols-outlined">auto_awesome</span>
+                    <h2>ようこそ、MOON(Beta)へ</h2>
+                    <p style="color: var(--text-sub);">
+                        あなたのパーソナルAIアシスタントのセットアップを開始します。<br>
+                        日常の疑問からデバイスの操作まで、シームレスにサポートします。
+                    </p>
+                    <button class="ai-btn" style="margin-top: 24px; width: 100%;" onclick="nextSetupStep(2)">はじめる</button>
+                </div>
+
+                <!-- Step 2: Features -->
+                <div id="setup-step-2" class="setup-step">
+                    <span class="material-symbols-outlined">explore</span>
+                    <h2>できること</h2>
+                    <ul style="text-align: left; color: var(--text-sub); line-height: 1.8; margin-bottom: 24px;">
+                        <li>🕒 <b>タイマー:</b> 「3分タイマー」で素早くセット</li>
+                        <li>🚀 <b>アプリ起動:</b> 「LINEを起動」でアプリを開く</li>
+                        <li>📞 <b>連携:</b> 電話番号やURLを直接開く</li>
+                        <li>🧠 <b>高度なAI:</b> Geminiによる画像認識や質問回答</li>
+                    </ul>
+                    <div style="display: flex; gap: 12px;">
+                        <button class="ai-btn" style="background: rgba(255,255,255,0.1); color: var(--text-main); flex: 1;" onclick="nextSetupStep(1)">戻る</button>
+                        <button class="ai-btn" style="flex: 2;" onclick="nextSetupStep(3)">次へ</button>
+                    </div>
+                </div>
+
+                <!-- Step 3: API Key -->
+                <div id="setup-step-3" class="setup-step">
+                    <span class="material-symbols-outlined">key</span>
+                    <h2>Gemini API キー</h2>
+                    <p style="color: var(--text-sub); font-size: 14px;">MOONを稼働させるためのAPIキーを入力してください。(Google AI Studioで取得可能)</p>
+                    <div class="glass-input-wrapper">
+                        <input type="password" id="setup-api-key" class="glass-input" placeholder="AIzaSy...">
+                    </div>
+                    <div style="display: flex; gap: 12px;">
+                        <button class="ai-btn" style="background: rgba(255,255,255,0.1); color: var(--text-main); flex: 1;" onclick="nextSetupStep(2)">戻る</button>
+                        <button class="ai-btn" style="flex: 2;" onclick="nextSetupStep(4)">次へ</button>
+                    </div>
+                </div>
+
+                <!-- Step 4: Memory & Finish -->
+                <div id="setup-step-4" class="setup-step">
+                    <span class="material-symbols-outlined">memory</span>
+                    <h2>AIの記憶を設定</h2>
+                    <p style="color: var(--text-sub); font-size: 14px;">AIに覚えておいてほしいあなたの情報（名前、趣味、口調の好みなど）を入力してください。</p>
+                    <div class="glass-input-wrapper">
+                        <textarea id="setup-memory" class="glass-input" placeholder="例: 私はタロウです。関西弁で話して。"></textarea>
+                    </div>
+                    <div style="display: flex; gap: 12px;">
+                        <button class="ai-btn" style="background: rgba(255,255,255,0.1); color: var(--text-main); flex: 1;" onclick="nextSetupStep(3)">戻る</button>
+                        <button class="ai-btn" style="flex: 2;" onclick="finishSetup()">完了して起動</button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ================= MAIN VIEW (MOON) ================= -->
+        <section id="view-main" class="view">
+            
+            <div class="response-container">
+                <div id="moon-response-card" class="glass-card tilt-card response-card">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--glass-border); padding-bottom: 12px;">
+                        <span class="material-symbols-outlined" style="background: var(--ai-grad-primary); -webkit-background-clip: text; -webkit-fill-color: transparent;">nightlight</span>
+                        <span style="font-weight: 600;">MOON</span>
+                    </div>
+                    <div id="moon-response-content" class="response-content">
+                        こんにちは。どのようにお手伝いしましょうか？
+                    </div>
+                </div>
+            </div>
+
+            <div class="bottom-ui">
+                <div class="suggestions" id="suggestions-container">
+                    <div class="suggest-chip" onclick="setPrompt('明日の天気をWeb検索')">明日の天気をWeb検索</div>
+                    <div class="suggest-chip" onclick="setPrompt('3分タイマー')">3分タイマー</div>
+                    <div class="suggest-chip" onclick="setPrompt('YouTubeを起動')">YouTubeを起動</div>
+                    <div class="suggest-chip" onclick="setPrompt('今日のニュースは？')">今日のニュースは？</div>
+                </div>
+
+                <div class="prompt-bar tilt-card" id="prompt-bar">
+                    <button class="icon-btn" id="btn-attach" title="画像を添付">
+                        <span class="material-symbols-outlined">add_photo_alternate</span>
+                    </button>
+                    <input type="file" id="file-input" accept="image/*" style="display:none;">
+                    
+                    <div class="image-preview-container" id="img-preview-box">
+                        <img id="img-preview" src="" alt="preview">
+                        <button class="btn-remove-img" id="btn-remove-img">✕</button>
+                    </div>
+
+                    <input type="text" id="prompt-input" class="prompt-input" placeholder="Moonにメッセージを送信..." autocomplete="off">
+                    
+                    <button class="icon-btn" id="btn-send" style="background: var(--ai-grad-primary); color: white; border: none;">
+                        <span class="material-symbols-outlined">arrow_upward</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= SETTINGS VIEW ================= -->
+        <section id="view-settings" class="view">
+            <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 24px;">
+                <button class="icon-btn" onclick="switchView('view-main')">
+                    <span class="material-symbols-outlined">arrow_back</span>
+                </button>
+                <h2 style="margin: 0;">Moonの設定</h2>
+            </div>
+
+            <div class="glass-card tilt-card">
+                <h3>システム設定</h3>
+                <div class="glass-input-wrapper">
+                    <label style="font-size: 14px; color: var(--text-sub); display: block; margin-bottom: 8px;">Gemini API キー</label>
+                    <input type="password" id="set-api-key" class="glass-input" placeholder="APIキー">
+                </div>
+                <div class="glass-input-wrapper">
+                    <label style="font-size: 14px; color: var(--text-sub); display: block; margin-bottom: 8px;">AIモデル</label>
+                    <input type="text" id="set-ai-model" class="glass-input" value="gemini-2.5-flash">
+                </div>
+            </div>
+
+            <div class="glass-card tilt-card">
+                <h3>パーソナライズ</h3>
+                <div class="glass-input-wrapper">
+                    <label style="font-size: 14px; color: var(--text-sub); display: block; margin-bottom: 8px;">保存された情報 (記憶)</label>
+                    <textarea id="set-memory" class="glass-input" style="min-height: 80px;"></textarea>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <label style="font-size: 14px; color: var(--text-sub); display: block; margin-bottom: 8px;">背景壁紙の設定</label>
+                    <input type="file" id="wallpaper-input" accept="image/*" style="display:none;">
+                    <button class="ai-btn" style="background: rgba(255,255,255,0.1); color: var(--text-main); border: 1px solid var(--glass-border); width: 100%; box-shadow:none;" onclick="document.getElementById('wallpaper-input').click()">
+                        <span class="material-symbols-outlined">wallpaper</span> 画像を選択
+                    </button>
+                    <button id="btn-clear-wallpaper" style="margin-top: 8px; background:transparent; border:none; color:#f43f5e; cursor:pointer; font-size:14px; display:none;">壁紙をリセット</button>
+                </div>
+            </div>
+
+            <div class="glass-card tilt-card">
+                <h3>UI インタラクション</h3>
+                <div class="toggle-row">
+                    <span>3D チルト効果</span>
+                    <label class="switch">
+                        <input type="checkbox" id="toggle-tilt" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div style="text-align: center; margin-top: 20px;">
+                <button class="ai-btn" onclick="saveSettings()" style="width: 100%;">設定を保存</button>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        /**
+         * AImonet Liquid Pro Engine - Customized for MOON AI
+         */
+
+        // --- DOM Elements ---
+        const viewport = document.getElementById('app-viewport');
+        const themeBtn = document.getElementById('theme-btn');
+        const themeIcon = themeBtn.querySelector('span');
+        const liquidBg = document.getElementById('liquid-bg');
+        const wallpaperBg = document.getElementById('wallpaper-bg');
+        const edgeGlow = document.getElementById('edge-glow');
+        const headerControls = document.getElementById('header-controls');
+        
+        // Main UI
+        const promptInput = document.getElementById('prompt-input');
+        const btnSend = document.getElementById('btn-send');
+        const btnAttach = document.getElementById('btn-attach');
+        const fileInput = document.getElementById('file-input');
+        const imgPreviewBox = document.getElementById('img-preview-box');
+        const imgPreview = document.getElementById('img-preview');
+        const btnRemoveImg = document.getElementById('btn-remove-img');
+        const responseCard = document.getElementById('moon-response-card');
+        const responseContent = document.getElementById('moon-response-content');
+
+        // State
+        let appState = {
+            setupCompleted: false,
+            apiKey: '',
+            memory: '',
+            model: 'gemini-2.5-flash-lite', // Allowed model
+            wallpaperData: null,
+            tiltEnabled: true,
+            attachedImageData: null,
+            timerInterval: null
+        };
+
+        let tiltElements = [];
+
+        // --- 1. Initialization & State Management ---
+        function loadState() {
+            const saved = localStorage.getItem('moon_state');
+            if (saved) {
+                appState = { ...appState, ...JSON.parse(saved) };
+            }
+            // For Canvas preview restriction, override model
+            appState.model = 'gemini-2.5-flash-lite';
+        }
+
+        function saveState() {
+            localStorage.setItem('moon_state', JSON.stringify(appState));
+        }
+
+        function initApp() {
+            loadState();
+            applyThemeSettings();
+            
+            if (!appState.setupCompleted) {
+                switchView('view-setup');
+                liquidBg.style.opacity = '0.8';
+                wallpaperBg.style.opacity = '0';
+                headerControls.style.display = 'none';
+            } else {
+                switchView('view-main');
+                applyWallpaper();
+                headerControls.style.display = 'flex';
+                // Delay showing card
+                setTimeout(() => showCard("こんにちは。どのようにお手伝いしましょうか？"), 500);
+            }
+            
+            initTilt();
+        }
+
+        // --- 2. View Navigation ---
+        function switchView(viewId) {
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+            
+            if(viewId === 'view-settings') {
+                populateSettings();
+            }
+        }
+
+        function nextSetupStep(stepNum) {
+            document.querySelectorAll('.setup-step').forEach(el => el.classList.remove('active'));
+            document.getElementById(`setup-step-${stepNum}`).classList.add('active');
+        }
+
+        function finishSetup() {
+            const key = document.getElementById('setup-api-key').value.trim();
+            const memory = document.getElementById('setup-memory').value.trim();
+            
+            appState.apiKey = key;
+            appState.memory = memory;
+            appState.setupCompleted = true;
+            saveState();
+            
+            initApp();
+        }
+
+        // --- 3. UI Interactions (Tilt, Squish, Theme) ---
+        function initTilt() {
+            tiltElements.forEach(el => {
+                el.removeEventListener('mousemove', handleTilt);
+                el.removeEventListener('mouseleave', resetTilt);
+            });
+            
+            if(!appState.tiltEnabled) return;
+
+            tiltElements = document.querySelectorAll('.tilt-card');
+            tiltElements.forEach(card => {
+                card.addEventListener('mousemove', handleTilt);
+                card.addEventListener('mouseleave', resetTilt);
+            });
+        }
+
+        function handleTilt(e) {
+            if(!appState.tiltEnabled) return;
+            const card = e.currentTarget;
+            const rect = card.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+            const rotateX = (y - centerY) / 15;
+            const rotateY = (centerX - x) / 15;
+            card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.02, 1.02, 1.02)`;
+        }
+        function resetTilt(e) {
+            e.currentTarget.style.transform = `perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)`;
+        }
+
+        document.addEventListener('mousedown', (e) => {
+            const target = e.target.closest('.glass-card, .ai-btn, .icon-btn, .suggest-chip');
+            if (target) {
+                target.classList.remove('squish-active');
+                void target.offsetWidth;
+                target.classList.add('squish-active');
+                setTimeout(() => target.classList.remove('squish-active'), 500);
+            }
+        });
+
+        function applyThemeSettings() {
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            document.body.classList.toggle('dark-mode', prefersDark);
+            themeIcon.textContent = prefersDark ? 'dark_mode' : 'light_mode';
+        }
+
+        themeBtn.addEventListener('click', () => {
+            document.body.classList.toggle('dark-mode');
+            const isDark = document.body.classList.contains('dark-mode');
+            themeIcon.textContent = isDark ? 'dark_mode' : 'light_mode';
+        });
+
+        // Wallpaper logic
+        function applyWallpaper() {
+            if (appState.wallpaperData) {
+                wallpaperBg.style.backgroundImage = `url(${appState.wallpaperData})`;
+                wallpaperBg.style.opacity = '1';
+                liquidBg.style.opacity = '0';
+            } else {
+                wallpaperBg.style.opacity = '0';
+                liquidBg.style.opacity = '0.8'; // Default fallback
+            }
+        }
+
+        document.getElementById('wallpaper-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const MAX_SIZE = 1080;
+                    let width = img.width;
+                    let height = img.height;
+                    
+                    if (width > height && width > MAX_SIZE) {
+                        height *= MAX_SIZE / width; width = MAX_SIZE;
+                    } else if (height > MAX_SIZE) {
+                        width *= MAX_SIZE / height; height = MAX_SIZE;
+                    }
+                    canvas.width = width; canvas.height = height;
+                    ctx.drawImage(img, 0, 0, width, height);
+                    
+                    try {
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+                        appState.wallpaperData = dataUrl;
+                        applyWallpaper();
+                        document.getElementById('btn-clear-wallpaper').style.display = 'inline-block';
+                    } catch(err) {
+                        alert("画像サイズが大きすぎます。別の画像をお試しください。");
+                    }
+                }
+                img.src = event.target.result;
+            }
+            reader.readAsDataURL(file);
+        });
+
+        document.getElementById('btn-clear-wallpaper').addEventListener('click', () => {
+            appState.wallpaperData = null;
+            applyWallpaper();
+            document.getElementById('btn-clear-wallpaper').style.display = 'none';
+        });
+
+        // Settings Menu
+        document.getElementById('nav-settings-btn').addEventListener('click', () => switchView('view-settings'));
+
+        function populateSettings() {
+            document.getElementById('set-api-key').value = appState.apiKey;
+            document.getElementById('set-ai-model').value = appState.model;
+            document.getElementById('set-memory').value = appState.memory;
+            document.getElementById('toggle-tilt').checked = appState.tiltEnabled;
+            document.getElementById('btn-clear-wallpaper').style.display = appState.wallpaperData ? 'inline-block' : 'none';
+        }
+
+        function saveSettings() {
+            appState.apiKey = document.getElementById('set-api-key').value.trim();
+            // Forced to use preview model in this environment
+            appState.model = 'gemini-2.5-flash-lite';
+            appState.memory = document.getElementById('set-memory').value.trim();
+            appState.tiltEnabled = document.getElementById('toggle-tilt').checked;
+            
+            saveState();
+            initTilt();
+            switchView('view-main');
+        }
+
+        // --- 4. MOON Core Logic ---
+
+        function showCard(htmlContent) {
+            responseContent.innerHTML = htmlContent;
+            responseCard.classList.remove('show');
+            // Small delay to re-trigger transition
+            setTimeout(() => {
+                responseCard.classList.add('show');
+            }, 50);
+        }
+
+        function hideCard() {
+            responseCard.classList.remove('show');
+        }
+
+        function setEdgeGlow(active) {
+            if (active) edgeGlow.classList.add('active');
+            else edgeGlow.classList.remove('active');
+        }
+
+        function setPrompt(text) {
+            promptInput.value = text;
+            handleSend();
+        }
+
+        // File Attachment
+        btnAttach.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const base64Data = event.target.result;
+                appState.attachedImageData = {
+                    mimeType: file.type,
+                    data: base64Data.split(',')[1] // Get raw base64
+                };
+                imgPreview.src = base64Data;
+                imgPreviewBox.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        });
+
+        btnRemoveImg.addEventListener('click', () => {
+            appState.attachedImageData = null;
+            imgPreviewBox.style.display = 'none';
+            fileInput.value = '';
+        });
+
+        // Message Handling
+        btnSend.addEventListener('click', handleSend);
+        promptInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleSend();
+        });
+
+        async function handleSend() {
+            const text = promptInput.value.trim();
+            const hasImage = !!appState.attachedImageData;
+            
+            if (!text && !hasImage) return;
+
+            promptInput.value = '';
+            
+            hideCard();
+            setEdgeGlow(true);
+            setTimeout(() => showCard("<div style='text-align:center;'><span class='material-symbols-outlined' style='animation: spin 1s linear infinite;'>sync</span></div>"), 300);
+
+            // Intent / Tool Parsing (Local Fast Rules)
+            
+            // 1. URL
+            if (/^https?:\/\//.test(text)) {
+                setTimeout(() => {
+                    window.open(text, '_blank');
+                    showCard(`<span class="material-symbols-outlined">open_in_new</span><br>URLを開きました: <br><a href="${text}" target="_blank" style="color:var(--ai-grad-primary); word-break:break-all;">${text}</a>`);
+                    setEdgeGlow(false);
+                    clearAttachment();
+                }, 800);
+                return;
+            }
+
+            // 2. Web Search
+            let matchSearch = text.match(/(.+)を(?:[wW][eE][bB])?検索/);
+            if (matchSearch) {
+                setTimeout(() => {
+                    const query = encodeURIComponent(matchSearch[1].trim());
+                    window.open(`https://google.com/search?q=${query}`, '_blank');
+                    showCard(`<span class="material-symbols-outlined">search</span><br>「${matchSearch[1]}」をWeb検索します。`);
+                    setEdgeGlow(false);
+                    clearAttachment();
+                }, 800);
+                return;
+            }
+
+            // 3. Phone / Contacts
+            if (/^[\d-]{10,}$/.test(text)) {
+                window.open(`tel:${text}`);
+                showCard(`電話をかけます: ${text}`);
+                setEdgeGlow(false); clearAttachment(); return;
+            }
+            if (/連絡先.*開/.test(text) || /電話.*開/.test(text)) {
+                window.open(`content://contacts/people/`); // Generic intent
+                showCard(`連絡先を開きます。`);
+                setEdgeGlow(false); clearAttachment(); return;
+            }
+
+            // 4. Timer
+            let matchTimer = text.match(/(\d+)(分|秒|時間)タイマー/);
+            if (matchTimer) {
+                startTimer(parseInt(matchTimer[1]), matchTimer[2]);
+                clearAttachment();
+                return;
+            }
+
+            // 5. App Launch (Requires LLM to guess package)
+            let matchApp = text.match(/(.+)を起動/);
+            if (matchApp) {
+                const appName = matchApp[1];
+                const pkgName = await guessAppPackage(appName);
+                if (pkgName) {
+                    window.open(`intent://${pkgName}/#Intent;scheme=android-app;end`);
+                    showCard(`<span class="material-symbols-outlined">launch</span><br>${appName} を起動しています...`);
+                } else {
+                    showCard(`${appName} のパッケージ名を推測できませんでした。`);
+                }
+                setEdgeGlow(false); clearAttachment(); return;
+            }
+
+            // 6. Generic LLM Request
+            await processLLMRequest(text, appState.attachedImageData);
+            clearAttachment();
+        }
+
+        function clearAttachment() {
+            appState.attachedImageData = null;
+            imgPreviewBox.style.display = 'none';
+            fileInput.value = '';
+        }
+
+        // --- Timer Implementation ---
+        function startTimer(value, unit) {
+            if (appState.timerInterval) clearInterval(appState.timerInterval);
+            
+            let totalSeconds = 0;
+            if (unit === '秒') totalSeconds = value;
+            else if (unit === '分') totalSeconds = value * 60;
+            else if (unit === '時間') totalSeconds = value * 3600;
+
+            const endTime = Date.now() + totalSeconds * 1000;
+
+            const updateTimerUI = () => {
+                const remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+                
+                let h = Math.floor(remaining / 3600);
+                let m = Math.floor((remaining % 3600) / 60);
+                let s = remaining % 60;
+                
+                let timeStr = '';
+                if(h > 0) timeStr += `${h}:`;
+                timeStr += `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+
+                showCard(`
+                    <div style="text-align:center;">
+                        <span class="material-symbols-outlined" style="font-size:32px;">timer</span>
+                        <div class="timer-display">${timeStr}</div>
+                        ${remaining === 0 ? '<div style="color:#f43f5e; font-weight:bold;">タイマー終了！</div>' : ''}
+                    </div>
+                `);
+
+                if (remaining <= 0) {
+                    clearInterval(appState.timerInterval);
+                    setEdgeGlow(false);
+                    // play sound conceptually
+                }
+            };
+
+            updateTimerUI();
+            appState.timerInterval = setInterval(updateTimerUI, 1000);
+            setEdgeGlow(true); // Keep glowing while timer runs (optional)
+        }
+
+
+        // --- LLM API Calls ---
+        
+        async function guessAppPackage(appName) {
+            // Using API to guess package name
+            const prompt = `Androidアプリ「${appName}」の一般的なパッケージ名(例: com.google.android.youtube)を推測し、パッケージ名の文字列のみを出力してください。わからない場合は"unknown"と出力。`;
+            try {
+                const resText = await callGeminiAPI(prompt, null, true);
+                const cleanPkg = resText.replace(/[^a-zA-Z0-9._]/g, '').trim();
+                return cleanPkg !== 'unknown' && cleanPkg.includes('.') ? cleanPkg : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function processLLMRequest(text, imageObj) {
+            try {
+                const responseText = await callGeminiAPI(text, imageObj, false);
+                // Convert simple markdown to HTML (bold, breaks)
+                let htmlRes = responseText
+                    .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+                    .replace(/\*(.*?)\*/g, '<i>$1</i>')
+                    .replace(/\n/g, '<br>');
+                
+                showCard(htmlRes);
+            } catch (error) {
+                showCard(`<span style="color:#f43f5e;">エラーが発生しました。</span><br><small>${error.message}</small>`);
+            } finally {
+                setEdgeGlow(false);
+            }
+        }
+
+        async function callGeminiAPI(promptText, imageObj, isSystemTask) {
+            // In the Canvas environment, use empty API key variable pattern as instructed, 
+            // but fallback to user's key if not in the execution environment.
+            let keyToUse = "";
+            if (typeof process !== 'undefined' && process.env && process.env.GEMINI_API_KEY) {
+                keyToUse = process.env.GEMINI_API_KEY;
+            } else if (appState.apiKey) {
+                keyToUse = appState.apiKey;
+            } else {
+                 keyToUse = ""; // Rely on environment
+            }
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${appState.model}:generateContent?key=${keyToUse}`;
+
+            const parts = [];
+            
+            if (promptText) {
+                parts.push({ text: promptText });
+            }
+
+            if (imageObj) {
+                parts.push({
+                    inlineData: {
+                        mimeType: imageObj.mimeType,
+                        data: imageObj.data
+                    }
+                });
+            }
+
+            const payload = {
+                contents: [{ parts: parts }],
+                systemInstruction: isSystemTask ? undefined : {
+                    parts: [{ text: `あなたはパーソナルAIアシスタントの「MOON」です。簡潔に、親しみやすく答えてください。\nユーザーの記憶・設定情報: ${appState.memory}` }]
+                }
+            };
+
+            const response = await fetchWithRetry(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(()=>({}));
+                throw new Error(errData.error?.message || `API Error: ${response.status}`);
+            }
+
+            const data = await response.json();
+            return data.candidates?.[0]?.content?.parts?.[0]?.text || "応答がありませんでした。";
+        }
+
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok || response.status < 500) {
+                        return response; // Return on success or client error
+                    }
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                }
+                await new Promise(res => setTimeout(res, delay));
+                delay *= 2;
+            }
+            throw new Error("Max retries reached");
+        }
+
+        // Add CSS keyframe for loading spin
+        const style = document.createElement('style');
+        style.innerHTML = `@keyframes spin { 100% { transform: rotate(360deg); } }`;
+        document.head.appendChild(style);
+
+        // Run
+        window.onload = initApp;
+
+    </script>
+</body>
+</html>
